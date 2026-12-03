@@ -745,7 +745,8 @@
     function isAdmin(){return !!(currentUser&&currentRoleData.admin===true&&sessionRole==='admin');}
     function errorText(err){
       const code=err?.code||'';
-      if(code.includes('permission-denied'))return 'Firebase denied this action. Check that the latest database security rules have been published.';
+      if(err?.portalPath)return `Firebase denied permission to write ${err.portalPath}. The case may already have been saved; check that path in Realtime Database → Data and use the matching security rule.`;
+      if(code.toLowerCase().includes('permission-denied'))return 'Firebase denied this action. Check that the latest database security rules have been published.';
       if(code.includes('email-already-in-use'))return 'That email already has an account. Please sign in instead.';
       if(code.includes('invalid-credential')||code.includes('wrong-password')||code.includes('user-not-found'))return 'The email or password is incorrect.';
       if(code.includes('weak-password'))return 'Choose a password with at least 6 characters.';
@@ -796,11 +797,15 @@
       const stats=lawyerStats(app);
       return {ownerUid:app.ownerUid,name:app.name,role:app.role,description:app.description||app.experience||'',avatarUrl:safeImageUrl(app.avatarUrl||''),availability:app.availability||'Available',open:stats.open,completed:stats.completed,wins:stats.wins,losses:stats.losses,approvedAt:app.reviewedAt||Date.now()};
     }
+    async function writeAt(path,value){
+      try{await set(ref(db,path),value);}
+      catch(err){err.portalPath='/'+path;console.error('Firebase write failed at /'+path,err);throw err;}
+    }
     async function writeChangedRecord(collection,item){
       const path=dbPath(collection,item);if(!path) return;
-      await set(ref(db,path),item);
+      await writeAt(path,item);
       if(collection==='cases'){
-        await set(ref(db,`publicCaseLookup/${item.caseNumber}`),publicCaseRecord(item));
+        await writeAt(`publicCaseLookup/${item.caseNumber}`,publicCaseRecord(item));
         if(isAdmin()){
           for(const app of currentApproved())await set(ref(db,`lawyerProfiles/${app.ownerUid}`),publicLawyerRecord(app));
         }
