@@ -406,6 +406,55 @@
     html[data-theme="dark"] .workspace-sidebar .sidebar-button{color:#c0cada}
     html[data-theme="dark"] .workspace-sidebar .sidebar-button:hover,
     html[data-theme="dark"] .admin-sidebar .tab-button:hover{background:#263751;color:#fff}
+  
+    /* Built-in help guides */
+    .help-fab{position:fixed;left:18px;bottom:18px;z-index:45;display:inline-flex;align-items:center;gap:9px;padding:12px 17px;border:1px solid #b99252;border-radius:999px;background:linear-gradient(135deg,#ead8b4,#c9a96b);color:#101a2b;font-size:12px;font-weight:850;letter-spacing:.01em;box-shadow:0 10px 28px rgba(15,27,45,.24);transition:transform .2s ease,box-shadow .2s ease,filter .2s ease}
+    .help-fab:hover{transform:translateY(-3px);box-shadow:0 15px 34px rgba(15,27,45,.3);filter:saturate(1.08)}
+    .help-fab .help-fab-icon{width:20px;height:20px;display:grid;place-items:center;border:1px solid rgba(16,26,43,.32);border-radius:50%;font-family:Georgia,serif;font-size:14px}
+    #helpModal .modal{width:min(900px,100%);max-height:90vh;padding:26px;overflow-y:auto}
+    .help-intro{padding:17px 19px;margin:16px 0 20px;border:1px solid #e8dfcd;border-left:4px solid var(--gold);border-radius:12px;background:linear-gradient(120deg,#faf7f0,#fff)}
+    .help-intro p{margin:0;color:#647083;font-size:13px}
+    .help-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+    .help-card{padding:17px 18px;border:1px solid var(--line);border-radius:13px;background:#fff;min-width:0}
+    .help-card h4{margin:0 0 8px;color:var(--navy);font-family:Georgia,serif;font-size:19px;font-weight:500}
+    .help-card p,.help-card li{color:#657184;font-size:12px;line-height:1.7}
+    .help-card p:last-child{margin-bottom:0}
+    .help-card ul,.help-card ol{padding-left:19px;margin:8px 0 0}
+    .help-card li+li{margin-top:4px}
+    .help-wide{grid-column:1/-1}
+    .help-note{padding:12px 14px;margin-top:13px;background:#f7f4ed;border-radius:10px;color:#687486;font-size:11px;line-height:1.65}
+    .admin-guide{display:grid;gap:12px}
+    .admin-guide-intro{padding:16px 18px;border:1px solid #e8dfcd;border-left:4px solid var(--gold);border-radius:12px;background:linear-gradient(120deg,#faf7f0,#fff)}
+    .admin-guide-intro p{font-size:12px;color:#657184;margin:4px 0 0}
+    .admin-guide details,.help-card details{border:1px solid var(--line);border-radius:11px;background:#fff;padding:13px 15px}
+    .admin-guide summary,.help-card summary{cursor:pointer;color:var(--navy);font-size:13px;font-weight:800;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .admin-guide summary::-webkit-details-marker,.help-card summary::-webkit-details-marker{display:none}
+    .admin-guide summary:after,.help-card summary:after{content:'+';font-size:18px;color:#a18148;line-height:1}
+    .admin-guide details[open] summary:after,.help-card details[open] summary:after{content:'−'}
+    .admin-guide details p,.admin-guide details li{color:#657184;font-size:12px;line-height:1.7}
+    .admin-guide details ul,.admin-guide details ol{padding-left:19px;margin:9px 0 2px}
+    .admin-guide details li+li{margin-top:4px}
+    .admin-guide .guide-rank{display:inline-block;margin-left:5px;padding:2px 7px;border-radius:999px;background:#f5efe3;color:#8b6b34;font-size:9px;font-weight:850;text-transform:uppercase;letter-spacing:.08em}
+    html[data-theme="dark"] .help-fab{background:linear-gradient(135deg,#ead8b4,#c9a96b);color:#101a2b;border-color:#a8864d}
+    html[data-theme="dark"] .help-intro,
+    html[data-theme="dark"] .admin-guide-intro{background:#202e42;border-color:#46536a;color:#e7edf6}
+    html[data-theme="dark"] .help-intro p,
+    html[data-theme="dark"] .admin-guide-intro p{color:#bdc8d6}
+    html[data-theme="dark"] .help-card,
+    html[data-theme="dark"] .admin-guide details,
+    html[data-theme="dark"] .help-card details{background:#152236;border-color:#34465e}
+    html[data-theme="dark"] .help-card h4,
+    html[data-theme="dark"] .admin-guide summary,
+    html[data-theme="dark"] .help-card summary{color:#e7edf6}
+    html[data-theme="dark"] .help-card p,
+    html[data-theme="dark"] .help-card li,
+    html[data-theme="dark"] .admin-guide details p,
+    html[data-theme="dark"] .admin-guide details li{color:#bdc8d6}
+    html[data-theme="dark"] .help-note{background:#202e42;color:#bdc8d6}
+    html[data-theme="dark"] .admin-guide .guide-rank{background:#34465e;color:#ead8b4}
+    @media(max-width:650px){.help-fab{left:12px;bottom:12px;padding:10px 13px;font-size:11px}.help-grid{grid-template-columns:1fr}#helpModal .modal{padding:19px}.help-wide{grid-column:auto}}
+    @media(prefers-reduced-motion:reduce){.help-fab{transition:none}}
+
   </style>
 </head>
 <body>
@@ -613,6 +662,7 @@
               <button class="tab-button" data-tab="accounts" type="button"><span class="sidebar-icon">◎</span> Accounts</button>
               <button class="tab-button" data-tab="staff" type="button"><span class="sidebar-icon">♙</span> Staff Management</button>
               <button class="tab-button" data-tab="backup" type="button"><span class="sidebar-icon">↧</span> Backup / Restore</button>
+              <button class="tab-button" data-tab="guide" type="button"><span class="sidebar-icon">ⓘ</span> Admin Guide</button>
             </div>
             <div class="sidebar-note"><span class="status-dot"></span> <span id="adminSidebarRank">Staff session active</span><br><small>Session-only access</small></div>
           </aside>
@@ -629,6 +679,9 @@
   </main>
 
   <footer><div class="container footer-inner"><div><div class="footer-brand">WHITAKER &amp; ASSOCIATES LAW GROUP© 2026</div><div>All Rights Reserved. · Southern FivePD Roleplay</div></div><div class="footer-links"><a href="#practice">Practice Areas</a><a href="#portal">Client Portal</a><a href="https://discord.gg/CbP6tdjSdp" target="_blank" rel="noopener noreferrer">Discord</a><a href="#" id="adminAccessLink">Admin</a></div></div><div class="container smallprint" style="color:#798698">Fictional roleplay portal for Southern FivePD. Not a real law firm and not a provider of legal services. Do not submit real-world confidential or sensitive personal information.</div></footer>
+
+  <!-- Always-available help button -->
+  <button id="howToUseButton" class="help-fab" type="button" aria-haspopup="dialog" aria-controls="helpModal"><span class="help-fab-icon" aria-hidden="true">?</span> How to use</button>
 
   <!-- Case creation modal -->
   <div id="caseModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="caseModalTitle"><div class="modal"><div class="modal-top"><div><h3 id="caseModalTitle">Create a new case</h3><p class="panel-desc">Complete the details below. A unique case number will be generated.</p></div><button class="close-button" data-close="caseModal" aria-label="Close">×</button></div>
@@ -674,6 +727,28 @@
 
   <!-- Admin edit modal -->
   <div id="editModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="editModalTitle"><div class="modal"><div class="modal-top"><div><h3 id="editModalTitle">Edit record</h3><p class="panel-desc" id="editModalDesc">Update record details.</p></div><button class="close-button" data-close="editModal" aria-label="Close">×</button></div><form id="editForm"><input id="editRecordId" type="hidden"><input id="editRecordType" type="hidden"><div id="editFields"></div><div class="form-actions"><button class="button button-dark" type="submit">Save Changes</button><button class="button button-light" data-close="editModal" type="button">Cancel</button></div></form></div></div>
+  <div id="helpModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle">
+    <div class="modal">
+      <div class="modal-top">
+        <div><div class="section-kicker">Whitaker &amp; Associates Help Center</div><h3 id="helpModalTitle">How to use the website</h3><p class="panel-desc" style="margin:5px 0 0">A step-by-step guide for clients, applicants, and approved lawyers.</p></div>
+        <button class="close-button" data-close="helpModal" type="button" aria-label="Close help guide">×</button>
+      </div>
+      <div class="help-intro"><p><strong>Welcome.</strong> This portal is for Southern FivePD roleplay matters. Use the navigation to open your account area, keep your case reference and case password safe, and check Notifications for updates.</p></div>
+      <div class="help-grid">
+        <section class="help-card"><h4>1. Create an account or sign in</h4><ol><li>Choose Create Account and enter your display name, email, password, FiveM in-game name, and Discord name.</li><li>For future visits, use Sign In with the email and account password you registered.</li><li>Your login uses a browser session. Sign out when finished, especially on a shared computer.</li><li>Use the same account whenever you submit cases so they appear under the correct profile.</li></ol></section>
+        <section class="help-card"><h4>2. Submit and track a case</h4><ol><li>Open My Portal and choose the case submission action.</li><li>Enter your in-game name, Discord name, case type, client/RP name, and a clear roleplay summary.</li><li>You may add the other party and a preferred court date.</li><li>Create and confirm a separate case password. Keep it with your case number.</li><li>After submitting, open My Cases to check the case number, assigned lawyer, and status.</li></ol><p><strong>Case statuses:</strong> Pending, Under Review, In Progress, Won, and Lost.</p></section>
+        <section class="help-card"><h4>3. Request a court date</h4><ol><li>Open Court Dates in My Portal.</li><li>Select one of your cases, the proceeding type, requested date/time, and location.</li><li>Submit the request. It remains Pending until staff review it.</li><li>Check the portal and Notifications for confirmation, rejection, or changes.</li></ol></section>
+        <section class="help-card"><h4>4. Apply to become a lawyer</h4><ol><li>Open Apply to Become a Lawyer in your portal.</li><li>Enter the public name you want displayed, choose a legal specialty, and write your profile description.</li><li>You may add a direct HTTPS avatar image URL; otherwise the site uses an initial avatar.</li><li>Wait for an administrator to approve or deny the application. A decision appears in Notifications.</li><li>After approval, your profile can appear in the public Lawyers directory.</li></ol></section>
+        <section class="help-card"><h4>5. Approved lawyer workflow</h4><ol><li>Sign in with the account connected to your approved lawyer application.</li><li>Use Lawyer Desk to view cases assigned to your account.</li><li>Set your availability to Available, Busy, or Unavailable.</li><li>Open an assigned case to review its roleplay details and use Private Case Messages to communicate with the client.</li><li>Check Court Dates and Notifications for assignments and schedule changes.</li></ol></section>
+        <section class="help-card"><h4>6. Messages and notifications</h4><ul><li>Open a case file and use its private message area to contact the assigned lawyer or client.</li><li>Messages are intended for the case participants and authorized administrators.</li><li>Notifications announce application decisions, case updates, assignments, and court-date changes.</li><li>Keep messages respectful and related to the roleplay case.</li></ul></section>
+        <section class="help-card"><h4>7. Public information and verification</h4><ul><li>Home shows public announcements and office information posted by staff.</li><li>Lawyers shows approved public attorney profiles and their listed availability.</li><li>Public Log contains general community-facing updates. It should not contain private case summaries or personal details.</li><li>Case verification is for basic public status information only. It does not unlock a private case file.</li></ul></section>
+        <section class="help-card"><h4>8. Case password and account safety</h4><ul><li>Your account password and case password are different. Do not reuse or share passwords.</li><li>Do not send passwords in Discord or case messages.</li><li>Only share the case number with people who need it for the roleplay matter.</li><li>This is a fictional roleplay portal, not a real law firm. Never enter real-world confidential or sensitive information.</li></ul></section>
+        <section class="help-card help-wide"><h4>Need help or see an error?</h4><p>First refresh the page and confirm you are signed into the correct account. If a case, message, or court request fails to save, copy the complete error message and give it to a site administrator. A Firebase <strong>PERMISSION_DENIED</strong> message usually means the account role, database path, or security rule does not allow that action. Do not attempt to bypass the rules or make the database public.</p><div class="help-note">For administrator instructions, authorized staff can open the <strong>Admin Guide</strong> tab inside the Administration menu. If you are not signed in as staff, use the Admin link and sign in with your account to have your permissions checked.</div><div class="form-actions" style="margin-top:14px"><button id="openAdminGuideFromHelp" class="button button-dark hidden" type="button">Open Admin Guide</button><button class="button button-light" data-close="helpModal" type="button">Close guide</button></div></section>
+      </div>
+      <p class="smallprint">WHITAKER &amp; ASSOCIATES LAW GROUP · SOUTHERN FIVEPD ROLEPLAY · Help content describes the current portal workflow. Available controls depend on your account role and Firebase permissions.</p>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script type="module">
@@ -1223,7 +1298,7 @@
     }
     function renderAdminDashboard(){
       const rank=staffRank();
-      const allowedTabs=rank===1?['publicLog','announcements']:['cases','applications','dates','team','publicLog','announcements','accounts',...(rank>=2?['staff']:[]),...(rank>=3?['backup']:[])];
+      const allowedTabs=rank===1?['publicLog','announcements','guide']:['cases','applications','dates','team','publicLog','announcements','accounts',...(rank>=2?['staff']:[]),...(rank>=3?['backup']:[]),'guide'];
       document.querySelectorAll('.tab-button').forEach(b=>{const allowed=allowedTabs.includes(b.dataset.tab);b.classList.toggle('hidden',!allowed);b.classList.toggle('active',b.dataset.tab===activeAdminTab);});
       if(!allowedTabs.includes(activeAdminTab))activeAdminTab=rank===1?'publicLog':'cases';
       const metricCases=canManageCases()?data.cases:(data.publicCaseLookup||[]);
@@ -1273,6 +1348,19 @@
         if(!canManageBackup()){host.innerHTML='<div class="notice">Backup and restore is limited to Senior Administrators and the Owner.</div>';return;}
         host.innerHTML=`<h3>Data backup and restore</h3><p class="muted" style="font-size:13px">Download a JSON backup of shared portal data regularly. Restoring a backup writes its records to the Firebase database.</p><div class="form-actions" style="margin:18px 0"><button class="button button-dark" id="exportData">Download Backup (.json)</button><label class="button button-light" for="importData" style="cursor:pointer">Restore Backup</label><input id="importData" type="file" accept="application/json,.json" class="hidden"></div><div class="notice">Important: this backup may contain roleplay account details, case information, messages, and court-date requests. Store it privately. To remove shared records, use the individual admin delete controls so related public indexes and messages are cleaned up.</div>`;
         $('exportData').addEventListener('click',exportBackup);$('importData').addEventListener('change',importBackup);
+      }else if(activeAdminTab==='guide'){
+        host.innerHTML=`<div class="admin-guide"><div><div class="section-kicker">Staff reference</div><h3 style="margin-bottom:5px">Administrator guide</h3><p class="muted" style="font-size:12px;margin:0">Use this guide to manage the roleplay portal. Controls shown in your menu depend on your assigned staff rank.</p></div><div class="admin-guide-intro"><strong>Quick overview</strong><p>Start with Cases for incoming matters, Lawyer Applications for new attorney requests, Court Calendar for hearing requests, and Announcements or Public Log for community-facing updates. Use staff permissions carefully and keep private case information out of public posts.</p></div>
+          <details open><summary>Cases: review, assign, and close a case</summary><ol><li>Open <strong>Cases</strong> and find the case by number, client, or case type.</li><li>Select <strong>View</strong> to read the case details. Use <strong>Edit</strong> to update the title, client display name, summary, admin note, assigned lawyer, judge, or status.</li><li>To assign an attorney, choose an approved lawyer in the Assigned Lawyer field, then save. The assigned lawyer should see the case in Lawyer Desk when their account and database permissions are correct.</li><li>Set status to Pending, Under Review, In Progress, Won, or Lost. Only mark Won or Lost when the roleplay matter is decided.</li><li>Use Delete only when a case should be removed from the portal. Check the case number before confirming.</li></ol><p><strong>Performance:</strong> Total wins and losses are counted from case statuses. Win rate = Wins ÷ (Wins + Losses) × 100. Pending and In Progress cases do not enter the win-rate calculation.</p></details>
+          <details><summary>Lawyer Applications: approve or deny</summary><ol><li>Open <strong>Lawyer Applications</strong> to review the applicant's requested public name, specialty, description, and account details.</li><li>Check the description and selected specialty. Use Edit if details need correction.</li><li>Choose Accept to approve the application or Deny to reject it. The applicant should receive a portal notification.</li><li>Approved profiles can appear in the public Lawyers directory. Review profile text and avatar links before approving.</li></ol></details>
+          <details><summary>Court Calendar: review hearing requests</summary><ol><li>Open <strong>Court Calendar</strong> and review the related case, requested date/time, proceeding type, and location.</li><li>Use Confirm or Reject for pending requests. Use Edit to set the judge, attorney, hearing details, and whether the confirmed hearing is listed publicly.</li><li>Only publish information appropriate for a public calendar. Do not include private case summaries or client contact details.</li><li>Members should receive a notification when a request is updated.</li></ol></details>
+          <details><summary>Lawyers &amp; Assignments: monitor attorney workload</summary><ul><li>Review approved lawyers, their specialty, availability, open cases, completed cases, wins/losses, and win rate.</li><li>Use the case editor to assign or change an attorney; the team panel also identifies active unassigned cases.</li><li>Availability is a scheduling indicator, not a guarantee that a lawyer is online.</li></ul></details>
+          <details><summary>Public Log and Announcements</summary><ul><li><strong>Public Log:</strong> publish short factual updates about office operations, community activity, general court notices, or service availability.</li><li><strong>Announcements:</strong> publish broader news, policy reminders, recruitment notices, and event information.</li><li>Review spelling, dates, and audience before publishing. Never post private messages, case summaries, passwords, email addresses, or sensitive personal details.</li><li>Remove or correct outdated information when needed.</li></ul></details>
+          <details><summary>Accounts and Notifications</summary><ul><li><strong>Accounts</strong> lists portal members and basic profile details available to your rank.</li><li>Notifications inform members about case status changes, assignments, application decisions, court-date decisions, and private messages.</li><li>Do not share account credentials. Use Firebase password-reset flows if someone needs to reset a password.</li></ul></details>
+          <details><summary>Staff Management and rank limits</summary><p>The role hierarchy is Moderator, Administrator, Senior Administrator, and Owner. Higher ranks have broader authority. The website limits which roles a staff member may grant or manage:</p><ul><li><strong>Moderator:</strong> public log and announcements.</li><li><strong>Administrator:</strong> case operations, lawyer applications, court dates, team assignments, accounts, and permitted moderator management.</li><li><strong>Senior Administrator:</strong> broad administration, staff management within rank limits, and backup/restore.</li><li><strong>Owner:</strong> highest-level portal authority, including staff hierarchy and full management.</li></ul><p>Never promote an account unless you have verified who owns it. Do not create shared staff logins. Each person should use their own Firebase account.</p></details>
+          <details><summary>Backup / Restore</summary><p>Backup and Restore is limited to Senior Administrators and the Owner. Download a backup before major changes. Backup files can contain member profile details, case records, messages, and hearing information, so store them privately. Restoring a backup writes data into the shared database; only restore a file from this portal and the correct Firebase project.</p></details>
+          <details><summary>Live updates and permission errors</summary><ul><li>When Firebase is connected and database rules allow the account's role, shared records should update across signed-in devices.</li><li>If you see <strong>PERMISSION_DENIED</strong>, check the exact database path in the error, confirm the signed-in account UID and role under roles, and verify the corresponding Realtime Database rule.</li><li>Do not solve permission errors by setting database read/write rules to true for everyone. Keep the database locked and correct only the required permission.</li><li>If a record may already have been saved, check its case number or ID in Realtime Database before resubmitting it.</li></ul></details>
+          <div class="help-note"><strong>Roleplay-only reminder:</strong> Whitaker &amp; Associates is a fictional Southern FivePD portal. Do not use it to store real legal matters or sensitive real-world personal information. Keep public posts general and private case conversations limited to authorized participants.</div>
+        </div>`;
       }
     }
     function renderAdminCasesTable(){
@@ -1450,6 +1538,15 @@
         const a=data.lawyerApps.find(x=>x.id===id);if(a){const prior=a.status;a.name=$('editAppName').value.trim();a.role=$('editAppRole').value;a.status=$('editAppStatus').value;a.experience=$('editAppExperience').value.trim();a.description=a.experience;a.avatarUrl=safeImageUrl($('editAppAvatar').value.trim());a.availability=$('editAppAvailability').value;a.adminNote=$('editAppNote').value.trim();if(prior!==a.status&&(a.status==='Approved'||a.status==='Rejected')){pushNotification(a.ownerUid||a.ownerEmail,'Lawyer application '+a.status.toLowerCase(),a.status==='Approved'?'Your lawyer application was accepted and your public lawyer profile is now active.':'Your lawyer application was denied. '+(a.adminNote||'You may submit an updated application.'),'lawyer-review');}}
       }
       if(!await saveData())return;closeModal('editModal');renderAdminDashboard();renderPublicLawyers();renderPublicInformation();if(currentUser&&!adminMode)renderUserDashboard();toast('Changes saved.');
+    });
+    $('howToUseButton').addEventListener('click',()=>{
+      $('openAdminGuideFromHelp').classList.toggle('hidden',!isAdmin());
+      showModal('helpModal');
+    });
+    $('openAdminGuideFromHelp').addEventListener('click',()=>{
+      closeModal('helpModal');
+      if(isAdmin()){activeAdminTab='guide';showAdminDashboard();}
+      else showModal('adminLoginModal');
     });
     document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>closeModal(b.dataset.close)));
     document.querySelectorAll('.modal-backdrop').forEach(backdrop=>backdrop.addEventListener('click',e=>{if(e.target===backdrop){backdrop.classList.add('hidden');if(backdrop.id==='viewCaseModal')activeCaseViewId=null;}}));
