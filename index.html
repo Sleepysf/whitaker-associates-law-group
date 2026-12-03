@@ -111,7 +111,7 @@
     .dashboard-head h2{margin-bottom:5px}
     .muted{color:var(--muted)}
     .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:13px;margin-bottom:22px}
-    #adminDashboard .stats{grid-template-columns:repeat(5,1fr)}
+    #adminDashboard .stats{grid-template-columns:repeat(4,minmax(0,1fr))}
     .stat{background:#fff;border:1px solid var(--line);border-radius:14px;padding:17px}
     .stat strong{display:block;font-size:25px;color:var(--navy);font-family:Georgia,serif;font-weight:500}
     .stat span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
@@ -449,7 +449,7 @@
               <a class="button button-primary" href="#portal">Open Client Portal <span>→</span></a>
               <a class="button button-outline" href="https://discord.gg/CbP6tdjSdp" target="_blank" rel="noopener noreferrer">Join our Discord ↗</a>
             </div>
-            <div class="hero-metrics"><div class="hero-metric"><strong id="publicWinCount">0</strong><span>Total cases won</span></div><div class="hero-metric"><strong id="publicLawyerCount">0</strong><span>Approved lawyers</span></div><div class="hero-metric"><strong id="publicCaseCount">0</strong><span>Total cases filed</span></div><div class="hero-metric"><strong id="publicActiveClientCount">0</strong><span>Active clients</span></div></div>
+            <div class="hero-metrics"><div class="hero-metric"><strong id="publicWinCount">0</strong><span>Total cases won</span></div><div class="hero-metric"><strong id="publicWinRate">—</strong><span>Win rate</span></div><div class="hero-metric"><strong id="publicLawyerCount">0</strong><span>Approved lawyers</span></div><div class="hero-metric"><strong id="publicCaseCount">0</strong><span>Total cases filed</span></div><div class="hero-metric"><strong id="publicActiveClientCount">0</strong><span>Active clients</span></div></div>
           </div>
           <div class="hero-seal" aria-hidden="true"><div class="seal-inner"><div class="seal-symbol">§</div><div class="seal-caption">Integrity · Service · Advocacy</div></div></div>
         </div>
@@ -611,13 +611,14 @@
               <button class="tab-button" data-tab="publicLog" type="button"><span class="sidebar-icon">▣</span> Public Log</button>
               <button class="tab-button" data-tab="announcements" type="button"><span class="sidebar-icon">✦</span> Announcements</button>
               <button class="tab-button" data-tab="accounts" type="button"><span class="sidebar-icon">◎</span> Accounts</button>
+              <button class="tab-button" data-tab="staff" type="button"><span class="sidebar-icon">♙</span> Staff Management</button>
               <button class="tab-button" data-tab="backup" type="button"><span class="sidebar-icon">↧</span> Backup / Restore</button>
             </div>
-            <div class="sidebar-note"><span class="status-dot"></span> Admin session active<br><small>Session-only access</small></div>
+            <div class="sidebar-note"><span class="status-dot"></span> <span id="adminSidebarRank">Staff session active</span><br><small>Session-only access</small></div>
           </aside>
           <div class="workspace-main">
             <div class="notice">Live data is connected to Firebase. Cases, assignments, messages, court dates, and announcements update across signed-in devices according to account permissions. Keep private case details out of public announcements.</div>
-            <div class="stats"><div class="stat"><strong id="adminStatCases">0</strong><span>Total cases</span></div><div class="stat"><strong id="adminStatWins">0</strong><span>Cases won</span></div><div class="stat"><strong id="adminStatPending">0</strong><span>Pending applications</span></div><div class="stat"><strong id="adminStatDates">0</strong><span>Date requests</span></div><div class="stat"><strong id="adminStatUsers">0</strong><span>Accounts</span></div></div>
+            <div class="stats"><div class="stat"><strong id="adminStatCases">0</strong><span>Total cases</span></div><div class="stat"><strong id="adminStatWins">0</strong><span>Cases won</span></div><div class="stat"><strong id="adminStatWinRate">—</strong><span>Win rate</span></div><div class="stat"><strong id="adminStatLosses">0</strong><span>Cases lost</span></div><div class="stat"><strong id="adminStatActive">0</strong><span>Active cases</span></div><div class="stat"><strong id="adminStatPending">0</strong><span>Pending applications</span></div><div class="stat"><strong id="adminStatDates">0</strong><span>Date requests</span></div><div class="stat"><strong id="adminStatUsers">0</strong><span>Accounts</span></div></div>
             <div class="dash-panel" id="adminTabContent"></div>
           </div>
         </div>
@@ -677,7 +678,7 @@
 
   <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
-  import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, setPersistence, browserSessionPersistence } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+  import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, setPersistence, browserSessionPersistence, inMemoryPersistence, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
   import { getDatabase, ref, get, set, update, remove, onValue, query, orderByChild, equalTo } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
 
   const firebaseConfig = {
@@ -693,6 +694,10 @@
   const firebaseApp = initializeApp(firebaseConfig);
   const auth = getAuth(firebaseApp);
   const db = getDatabase(firebaseApp);
+  // Secondary Auth instance lets an authorized staff manager create another
+  // Firebase account without signing the current owner/admin out.
+  const staffProvisionApp = initializeApp(firebaseConfig, 'whitaker-staff-provisioner');
+  const staffProvisionAuth = getAuth(staffProvisionApp);
 
   (async () => {
     'use strict';
@@ -718,7 +723,7 @@
     const safe = (value='') => String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
     const dateLabel = (value) => value ? new Date(value + 'T12:00:00').toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'}) : 'Not set';
     const timeLabel = (value) => value ? new Date('2000-01-01T'+value).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}) : '';
-    const blankData = () => ({version:4,accounts:[],cases:[],dates:[],lawyerApps:[],notifications:[],announcements:[],messages:[],publicLogs:[],publicCourtDates:[],publicCaseLookup:[],publicLawyerProfiles:[]});
+    const blankData = () => ({version:5,accounts:[],cases:[],dates:[],lawyerApps:[],notifications:[],announcements:[],messages:[],publicLogs:[],publicCourtDates:[],publicCaseLookup:[],publicLawyerProfiles:[],staffRoles:[]});
     const clone = value => JSON.parse(JSON.stringify(value));
     const records = value => Object.entries(value || {}).map(([key,item]) => ({...item,id:item?.id || key}));
     let data = blankData();
@@ -730,6 +735,8 @@
     let sessionRole = 'client';
     let activeCaseViewId = null;
     let currentRoleData = {};
+    const STAFF_LEVELS = ['moderator','administrator','senior_administrator','owner'];
+    const STAFF_LABELS = {moderator:'Moderator',administrator:'Administrator',senior_administrator:'Senior Administrator',owner:'Owner'};
     let authBusy = false;
     let privateSubscriptions = [];
     let publicSubscriptions = [];
@@ -742,7 +749,14 @@
 
     function markSynced(collection){syncedData[collection]=clone(data[collection]||[]);}
     function setRecords(collection,value){data[collection]=records(value);markSynced(collection);}
-    function isAdmin(){return !!(currentUser&&currentRoleData.admin===true&&sessionRole==='admin');}
+    function currentStaffLevel(){return STAFF_LEVELS.includes(currentRoleData.staffLevel)?currentRoleData.staffLevel:(currentRoleData.admin===true?'administrator':'');}
+    function staffRank(level=currentStaffLevel()){return STAFF_LEVELS.indexOf(level)+1;}
+    function isAdmin(){return !!(currentUser&&currentRoleData.admin===true&&STAFF_LEVELS.includes(currentStaffLevel()));}
+    function canManageCases(){return isAdmin()&&staffRank()>=2;}
+    function canManageStaff(){return isAdmin()&&staffRank()>=2;}
+    function canManageBackup(){return isAdmin()&&staffRank()>=3;}
+    function canGrantStaffLevel(level){const rank=staffRank();if(rank>=4)return STAFF_LEVELS.includes(level);if(rank===3)return ['moderator','administrator'].includes(level);if(rank===2)return level==='moderator';return false;}
+    function canManageStaffTarget(uid){if(!uid||uid===currentUser?.id)return false;const target=data.staffRoles.find(r=>r.id===uid);if(!target||target.admin!==true)return true;const targetRank=staffRank(target.staffLevel);const ownRank=staffRank();return ownRank>=4||(ownRank===3&&targetRank>0&&targetRank<=2)||(ownRank===2&&targetRank===1);}
     function errorText(err){
       const code=err?.code||'';
       if(err?.portalPath){
@@ -798,7 +812,7 @@
     function publicCaseRecord(item){return {caseId:item.id,caseNumber:item.caseNumber,status:caseStatus(item.status),type:item.type||'Roleplay matter',createdDate:item.createdDate||todayISO(),updatedAt:item.updatedAt||Date.now(),clientKey:item.clientKey||''};}
     function publicLawyerRecord(app){
       const stats=lawyerStats(app);
-      return {ownerUid:app.ownerUid,name:app.name,role:app.role,description:app.description||app.experience||'',avatarUrl:safeImageUrl(app.avatarUrl||''),availability:app.availability||'Available',open:stats.open,completed:stats.completed,wins:stats.wins,losses:stats.losses,approvedAt:app.reviewedAt||Date.now()};
+      return {ownerUid:app.ownerUid,name:app.name,role:app.role,description:app.description||app.experience||'',avatarUrl:safeImageUrl(app.avatarUrl||''),availability:app.availability||'Available',open:stats.open,completed:stats.completed,wins:stats.wins,losses:stats.losses,winRate:stats.winRate,approvedAt:app.reviewedAt||Date.now()};
     }
     async function writeAt(path,value){
       try{await set(ref(db,path),value);}
@@ -937,26 +951,51 @@
         get(ref(db,`lawyerProfiles/${uid}`))
       ]);
       currentRoleData=roleSnap.val()||{};
+      // One-time first-owner bootstrap for the explicitly designated project owner.
+      // The matching Realtime Database rule only permits this exact UID to create
+      // its owner role while both admin and staffLevel are still absent.
+      const INITIAL_OWNER_UID = 'LLrNZzBNWJhx0nibwXzCsVc7art2';
+      if(uid===INITIAL_OWNER_UID && !(currentRoleData.admin===true && currentRoleData.staffLevel==='owner')){
+        try{
+          await update(ref(db,`roles/${uid}`),{
+            admin:true,
+            staffLevel:'owner',
+            staffName:profile.name||'sfjt503',
+            staffEmail:firebaseUser.email||'sfjt503@gmail.com',
+            appointedBy:'initial-owner-bootstrap',
+            appointedAt:Date.now()
+          });
+          const bootstrappedRole=await get(ref(db,`roles/${uid}`));
+          currentRoleData=bootstrappedRole.val()||currentRoleData;
+        }catch(ownerBootstrapError){
+          console.error('Initial owner bootstrap failed',ownerBootstrapError);
+          toast('Owner setup is still blocked. Publish database.rules.owner-bootstrap.json, then refresh this page.');
+        }
+      }
       const ownApplication=ownApplicationSnap.val()?{...ownApplicationSnap.val(),id:ownApplicationSnap.val().id||uid,ownerUid:uid}:null;
       if(ownApplication){data.lawyerApps=[...data.lawyerApps.filter(a=>(a.ownerUid||a.id)!==uid),ownApplication];markSynced('lawyerApps');}
       const ownLawyerProfile=ownLawyerProfileSnap.val()?{...ownLawyerProfileSnap.val(),ownerUid:uid}:null;
       if(ownLawyerProfile){data.publicLawyerProfiles=[...data.publicLawyerProfiles.filter(a=>a.ownerUid!==uid),ownLawyerProfile];}
       const approvedLawyerAccount=currentRoleData.lawyerApproved===true||ownApplication?.status==='Approved'||!!ownLawyerProfile;
-      sessionRole=currentRoleData.admin===true?'admin':approvedLawyerAccount?'lawyer':'client';
-      adminMode=sessionRole==='admin';
+      const assignedStaffLevel=currentStaffLevel();
+      sessionRole=currentRoleData.admin===true&&STAFF_LEVELS.includes(assignedStaffLevel)?assignedStaffLevel:approvedLawyerAccount?'lawyer':'client';
+      adminMode=STAFF_LEVELS.includes(sessionRole);
       subscribe(ref(db,`roles/${uid}`),value=>{
         const next=value||{};
-        const roleChanged=(next.admin===true)!==(currentRoleData.admin===true)||(next.lawyerApproved===true)!==(currentRoleData.lawyerApproved===true);
+        const roleChanged=(next.admin===true)!==(currentRoleData.admin===true)||(next.staffLevel||'')!==(currentRoleData.staffLevel||'')||(next.lawyerApproved===true)!==(currentRoleData.lawyerApproved===true);
         currentRoleData=next;
         if(roleChanged)activateFirebaseUser(firebaseUser,currentUser).catch(err=>{console.error('Role refresh failed',err);toast(errorText(err));});
       });
       data.accounts=[profile];
       markSynced('accounts');
       if(adminMode){
-        subscribe(ref(db,'cases'),value=>{data.cases=records(value);markSynced('cases');setupCaseMessageListeners();refreshVisibleViews();});
-        subscribe(ref(db,'courtDates'),value=>{data.dates=records(value);markSynced('dates');refreshVisibleViews();});
-        subscribe(ref(db,'lawyerApplications'),value=>{data.lawyerApps=records(value).map(a=>({...a,ownerUid:a.ownerUid||a.id}));markSynced('lawyerApps');refreshVisibleViews();});
-        subscribe(ref(db,'userProfiles'),value=>{data.accounts=records(value);markSynced('accounts');refreshVisibleViews();});
+        if(staffRank()>=2){
+          subscribe(ref(db,'cases'),value=>{data.cases=records(value);markSynced('cases');setupCaseMessageListeners();refreshVisibleViews();});
+          subscribe(ref(db,'courtDates'),value=>{data.dates=records(value);markSynced('dates');refreshVisibleViews();});
+          subscribe(ref(db,'lawyerApplications'),value=>{data.lawyerApps=records(value).map(a=>({...a,ownerUid:a.ownerUid||a.id}));markSynced('lawyerApps');refreshVisibleViews();});
+          subscribe(ref(db,'userProfiles'),value=>{data.accounts=records(value);markSynced('accounts');refreshVisibleViews();});
+          subscribe(ref(db,'roles'),value=>{data.staffRoles=records(value).filter(r=>r.admin===true&&STAFF_LEVELS.includes(r.staffLevel));refreshVisibleViews();});
+        }
       }else{
         const uidQueryCases=query(ref(db,'cases'),orderByChild('ownerUid'),equalTo(uid));
         subscribe(uidQueryCases,value=>{ownCasesCache=records(value);mergeCaseCaches();});
@@ -980,7 +1019,7 @@
     function resetAuthenticatedData(){
       stopSubscriptions(privateSubscriptions);stopCaseMessageSubscriptions();
       currentUser=null;currentRoleData={};sessionRole='client';adminMode=false;
-      data.accounts=[];data.cases=[];data.dates=[];data.lawyerApps=[];data.notifications=[];data.messages=[];
+      data.accounts=[];data.cases=[];data.dates=[];data.lawyerApps=[];data.notifications=[];data.messages=[];data.staffRoles=[];
       syncedData.accounts=[];syncedData.cases=[];syncedData.dates=[];syncedData.lawyerApps=[];syncedData.notifications=[];syncedData.messages=[];
       showPublic();
     }
@@ -1012,7 +1051,7 @@
       const publicProfile=(data.publicLawyerProfiles||[]).find(a=>a.ownerUid===uid);
       return (uid===currentUser?.id&&currentRoleData.lawyerApproved===true)||!!application||!!publicProfile;
     }
-    function currentAccountRole(){return isAdmin()?'Administrator':isApprovedLawyer()?'Lawyer':'Client';}
+    function currentAccountRole(){return isAdmin()?(STAFF_LABELS[currentStaffLevel()]||'Staff'):isApprovedLawyer()?'Lawyer':'Client';}
     function currentApproved(){
       const map=new Map();
       (data.publicLawyerProfiles||[]).forEach(a=>map.set(a.ownerUid,a));
@@ -1029,7 +1068,8 @@
     function lawyerStats(app){
       const all=assignedCases(app.ownerUid||app.ownerEmail);
       const computed={open:all.filter(c=>!['Won','Lost'].includes(caseStatus(c.status))).length,completed:all.filter(c=>['Won','Lost'].includes(caseStatus(c.status))).length,wins:all.filter(c=>caseStatus(c.status)==='Won').length,losses:all.filter(c=>caseStatus(c.status)==='Lost').length};
-      return (all.length||isAdmin())?computed:{open:Number(app.open)||0,completed:Number(app.completed)||0,wins:Number(app.wins)||0,losses:Number(app.losses)||0};
+      const base=(all.length||isAdmin())?computed:{open:Number(app.open)||0,completed:Number(app.completed)||0,wins:Number(app.wins)||0,losses:Number(app.losses)||0};
+      return {...base,winRate:(base.wins+base.losses)?Math.round(base.wins/(base.wins+base.losses)*1000)/10:0};
     }
     function canAccessCaseMessages(c){return !!currentUser&&(isAdmin()||c.ownerUid===currentUser.id||c.assignedLawyerUid===currentUser.id||c.ownerEmail===currentUser.email||c.assignedLawyerEmail===currentUser.email);}
     function pushNotification(uidOrEmail,title,message,kind='update',caseId=''){
@@ -1039,7 +1079,9 @@
     }
     function renderPublicMetrics(){
       const cases=data.publicCaseLookup||[];
-      $('publicWinCount').textContent=cases.filter(c=>caseStatus(c.status)==='Won').length;
+      const wins=cases.filter(c=>caseStatus(c.status)==='Won').length;const losses=cases.filter(c=>caseStatus(c.status)==='Lost').length;
+      $('publicWinCount').textContent=wins;
+      if($('publicWinRate'))$('publicWinRate').textContent=(wins+losses)?(Math.round(wins/(wins+losses)*1000)/10)+'%':'—';
       $('publicLawyerCount').textContent=currentApproved().length;
       $('publicCaseCount').textContent=cases.length;
       $('publicActiveClientCount').textContent=new Set(cases.filter(c=>!['Won','Lost'].includes(caseStatus(c.status))).map(c=>c.clientKey).filter(Boolean)).size;
@@ -1069,13 +1111,14 @@
       renderUserDashboard();setUserTab(activeUserTab||'overview');window.scrollTo({top:0,behavior:'smooth'});
     }
     function showAdminDashboard(){
+      if(!isAdmin()){showPublic();toast('This account does not have staff access.');return;}
       adminMode=true;$('publicSite').classList.add('hidden');$('userDashboard').classList.add('hidden');$('adminDashboard').classList.remove('hidden');$('footerCta').classList.add('hidden');
       $('navDashboard').classList.add('hidden');$('navLogin').classList.add('hidden');$('navLogout').classList.add('hidden');renderAdminDashboard();window.scrollTo({top:0,behavior:'smooth'});
     }
     function renderPublicLawyers(){
       const host=$('publicLawyers');const lawyers=currentApproved();
       if(!lawyers.length){host.innerHTML='<div class="empty" style="grid-column:1/-1">No lawyers have been approved yet. Check back soon.</div>';renderPublicMetrics();return;}
-      host.innerHTML=lawyers.map(a=>{const stats=lawyerStats(a),img=safeImageUrl(a.avatarUrl);return `<article class="lawyer-card"><div class="lawyer-profile-top">${img?`<img class="profile-photo" src="${safe(img)}" alt="${safe(a.name)} profile photo" loading="lazy">`:`<div class="avatar-fallback">${safe((a.name||'L').trim().charAt(0).toUpperCase())}</div>`}<div><h3>${safe(a.name)}</h3><p>${safe(a.role)}</p><span class="pill ${a.availability==='Unavailable'?'rejected':a.availability==='Busy'?'pending':'approved'}">${safe(a.availability||'Available')}</span></div></div><p class="lawyer-description">${safe(a.experience||a.description||'Approved Southern FivePD legal representative.')}</p><div class="lawyer-kpis"><span class="lawyer-kpi"><strong>${stats.open}</strong>Open</span><span class="lawyer-kpi"><strong>${stats.completed}</strong>Completed</span><span class="lawyer-kpi"><strong>${stats.wins}</strong>Wins</span><span class="lawyer-kpi"><strong>${stats.losses}</strong>Losses</span></div></article>`;}).join('');
+      host.innerHTML=lawyers.map(a=>{const stats=lawyerStats(a),img=safeImageUrl(a.avatarUrl);return `<article class="lawyer-card"><div class="lawyer-profile-top">${img?`<img class="profile-photo" src="${safe(img)}" alt="${safe(a.name)} profile photo" loading="lazy">`:`<div class="avatar-fallback">${safe((a.name||'L').trim().charAt(0).toUpperCase())}</div>`}<div><h3>${safe(a.name)}</h3><p>${safe(a.role)}</p><span class="pill ${a.availability==='Unavailable'?'rejected':a.availability==='Busy'?'pending':'approved'}">${safe(a.availability||'Available')}</span></div></div><p class="lawyer-description">${safe(a.experience||a.description||'Approved Southern FivePD legal representative.')}</p><div class="lawyer-kpis"><span class="lawyer-kpi"><strong>${stats.open}</strong>Open</span><span class="lawyer-kpi"><strong>${stats.completed}</strong>Completed</span><span class="lawyer-kpi"><strong>${stats.wins}</strong>Wins</span><span class="lawyer-kpi"><strong>${stats.losses}</strong>Losses</span><span class="lawyer-kpi"><strong>${stats.winRate}%</strong>Win rate</span></div></article>`;}).join('');
       renderPublicMetrics();
     }
     function renderUserDashboard(){
@@ -1099,7 +1142,7 @@
       $('lawyerDeskTab').classList.toggle('hidden',!lawyer);$('lawyerWorkPanel').classList.toggle('hidden',!lawyer);
       if(lawyer){
         $('lawyerAvailability').value=lawyer.availability||'Available';
-        const stats=lawyerStats(lawyer);$('lawyerWorkStats').innerHTML=`<div class="stat"><strong>${stats.open}</strong><span>Open cases</span></div><div class="stat"><strong>${stats.completed}</strong><span>Completed</span></div><div class="stat"><strong>${stats.wins}/${stats.losses}</strong><span>Wins / losses</span></div>`;
+        const stats=lawyerStats(lawyer);$('lawyerWorkStats').innerHTML=`<div class="stat"><strong>${stats.open}</strong><span>Open cases</span></div><div class="stat"><strong>${stats.completed}</strong><span>Completed</span></div><div class="stat"><strong>${stats.wins}/${stats.losses}</strong><span>Wins / losses</span></div><div class="stat"><strong>${stats.winRate}%</strong><span>Win rate</span></div>`;
         $('lawyerAssignedCases').innerHTML=assigned.length?assigned.map(c=>`<div class="case-item"><div><h4>${safe(c.caseNumber)} <span class="pill ${statusClass(c.status)}">${safe(caseStatus(c.status))}</span></h4><div class="case-meta">${safe(c.title||c.type)} · Client ${safe(c.client)} · ${dateLabel(c.createdDate)}</div></div><button class="button button-light button-small" data-lawyer-case="${safe(c.id)}">Open case</button></div>`).join(''):'<div class="empty">No cases have been assigned to you.</div>';
         $('lawyerAssignedCases').querySelectorAll('[data-lawyer-case]').forEach(b=>b.addEventListener('click',()=>openCaseView(b.dataset.lawyerCase,false)));
         $('lawyerAssignedCases').insertAdjacentHTML('afterend',`<div class="divider"></div><h3 style="font-size:18px">Assigned hearings</h3><div class="calendar-list">${assignedHearings.length?assignedHearings.map(d=>`<article class="calendar-card"><div class="calendar-date"><strong>${d.date?new Date(d.date+'T12:00:00').getDate():'—'}</strong>${d.date?new Date(d.date+'T12:00:00').toLocaleDateString(undefined,{month:'short'}):'TBD'}</div><div><h4>${safe(d.kind)} · ${safe(d.caseNumber)}</h4><p>${dateLabel(d.date)} at ${timeLabel(d.time)} · ${safe(d.location||'Location TBD')}</p><p>Judge: ${safe(d.assignedJudge||'Pending')}</p></div><span class="pill ${d.status==='Confirmed'?'confirmed':d.status==='Rejected'?'rejected':'pending'}">${safe(d.status)}</span></article>`).join(''):'<div class="empty">No hearings have been assigned to you.</div>'}</div>`);
@@ -1108,8 +1151,85 @@
       else{$('lawyerStatus').innerHTML='<p class="muted" style="font-size:12px">You have not applied to join the legal team.</p>';$('lawyerApplyArea').innerHTML='<button class="button button-dark button-small" id="openLawyerApply" type="button">Apply to Become a Lawyer</button>';$('openLawyerApply').addEventListener('click',openLawyerModal);}
       document.querySelectorAll('[data-user-view-case]').forEach(btn=>btn.addEventListener('click',()=>openCaseView(btn.dataset.userViewCase,false)));
     }
+    function staffLevelSelectOptions(selected='moderator'){
+      return STAFF_LEVELS.filter(level=>canGrantStaffLevel(level)).map(level=>`<option value="${level}" ${selected===level?'selected':''}>${STAFF_LABELS[level]}</option>`).join('');
+    }
+    async function writeStaffRole(uid,email,name,level){
+      if(!canGrantStaffLevel(level))throw new Error('Your staff rank cannot grant '+(STAFF_LABELS[level]||level)+'.');
+      if(!canManageStaffTarget(uid))throw new Error('You cannot modify this staff member. Higher ranks are protected.');
+      const existing=data.staffRoles.find(r=>r.id===uid);
+      if(existing?.staffLevel&&!canManageStaffTarget(uid))throw new Error('You cannot change this staff rank.');
+      // Write individual role fields: role-level security rules protect each field.
+      await set(ref(db,`roles/${uid}/staffLevel`),level);
+      await set(ref(db,`roles/${uid}/admin`),true);
+      await set(ref(db,`roles/${uid}/staffName`),name||'Staff member');
+      await set(ref(db,`roles/${uid}/staffEmail`),email);
+      await set(ref(db,`roles/${uid}/appointedBy`),currentUser.id);
+      await set(ref(db,`roles/${uid}/appointedAt`),Date.now());
+      const profile=data.accounts.find(a=>a.id===uid);
+      if(profile){profile.staffLevel=level;}
+      await set(ref(db,`adminAuditLogs/${newId('AUD')}`),{actorUid:currentUser.id,actorEmail:currentUser.email,action:existing?'staff-rank-updated':'staff-access-granted',targetUid:uid,targetEmail:email,staffLevel:level,createdAt:Date.now()});
+    }
+    async function createStaffAccount(event){
+      event.preventDefault();
+      if(!canManageStaff()){toast('You do not have permission to create staff accounts.');return;}
+      const name=$('staffNewName').value.trim(),email=$('staffNewEmail').value.trim().toLowerCase(),password=$('staffNewPassword').value,level=$('staffNewLevel').value;
+      const gameName=$('staffNewGameName').value.trim(),discordName=$('staffNewDiscord').value.trim();
+      if(!name||!email||password.length<8){toast('Enter a name, valid email, and password of at least 8 characters.');return;}
+      if(!canGrantStaffLevel(level)){toast('Your staff level cannot grant that rank.');return;}
+      let createdCredential=null;
+      try{
+        await setPersistence(staffProvisionAuth,inMemoryPersistence);
+        if(staffProvisionAuth.currentUser)await signOut(staffProvisionAuth);
+        createdCredential=await createUserWithEmailAndPassword(staffProvisionAuth,email,password);
+        const uid=createdCredential.user.uid;
+        const profile={id:uid,name,email,gameName,discordName,createdAt:Date.now(),createdDate:todayISO(),lastSeenAt:Date.now()};
+        await set(ref(db,`userProfiles/${uid}`),profile);
+        await writeStaffRole(uid,email,name,level);
+        await signOut(staffProvisionAuth);
+        $('staffCreateForm').reset();
+        toast(`${STAFF_LABELS[level]} account created for ${email}. Give them the temporary password privately; they can use Password reset after sign-in.`);
+        activeAdminTab='staff';renderAdminDashboard();
+      }catch(err){
+        console.error('Staff account creation failed',err);
+        if(staffProvisionAuth.currentUser){try{await signOut(staffProvisionAuth);}catch(_e){}}
+        toast(err.code==='auth/email-already-in-use'?'That email already has a Firebase account. Use the existing-account form below.':errorText(err));
+      }
+    }
+    async function grantExistingStaff(event){
+      event.preventDefault();
+      if(!canManageStaff()){toast('You do not have permission to grant staff access.');return;}
+      const email=$('staffExistingEmail').value.trim().toLowerCase(),level=$('staffExistingLevel').value;
+      const account=data.accounts.find(a=>(a.email||'').toLowerCase()===email);
+      if(!account){toast('No existing portal account was found for that email. Ask them to register first, or create a new staff login above.');return;}
+      try{await writeStaffRole(account.id,email,account.name,level);$('staffExistingForm').reset();toast(`${account.name} has been granted ${STAFF_LABELS[level]} access.`);renderAdminDashboard();}
+      catch(err){toast(errorText(err));}
+    }
+    async function changeStaffLevel(uid,level){
+      if(!canManageStaffTarget(uid)||!canGrantStaffLevel(level)){toast('Your rank does not allow that staff change.');return;}
+      try{await set(ref(db,`roles/${uid}/staffLevel`),level);await set(ref(db,`roles/${uid}/admin`),true);await set(ref(db,`roles/${uid}/appointedBy`),currentUser.id);await set(ref(db,`roles/${uid}/appointedAt`),Date.now());await set(ref(db,`adminAuditLogs/${newId('AUD')}`),{actorUid:currentUser.id,action:'staff-rank-changed',targetUid:uid,staffLevel:level,createdAt:Date.now()});toast('Staff rank updated to '+STAFF_LABELS[level]+'.');}
+      catch(err){toast(errorText(err));}
+    }
+    async function revokeStaffAccess(uid){
+      if(!canManageStaffTarget(uid)){toast('Your rank does not allow removing this staff member.');return;}
+      if(!confirm('Revoke this person’s staff privileges? Their Firebase account will remain active as a regular member.'))return;
+      try{await set(ref(db,`roles/${uid}/admin`),false);await set(ref(db,`adminAuditLogs/${newId('AUD')}`),{actorUid:currentUser.id,action:'staff-access-revoked',targetUid:uid,createdAt:Date.now()});toast('Staff access revoked. Their account remains available as a regular member.');}
+      catch(err){toast(errorText(err));}
+    }
+    async function sendStaffPasswordReset(email){
+      if(!email){toast('No email address is available for this staff account.');return;}
+      try{await sendPasswordResetEmail(auth,email);toast('Password reset email sent to '+email+'.');}
+      catch(err){toast(errorText(err));}
+    }
     function renderAdminDashboard(){
-      $('adminStatCases').textContent=data.cases.length;$('adminStatWins').textContent=data.cases.filter(c=>caseStatus(c.status)==='Won').length;$('adminStatPending').textContent=data.lawyerApps.filter(a=>a.status==='Pending').length;$('adminStatDates').textContent=data.dates.filter(d=>d.status==='Pending').length;$('adminStatUsers').textContent=data.accounts.length;
+      const rank=staffRank();
+      const allowedTabs=rank===1?['publicLog','announcements']:['cases','applications','dates','team','publicLog','announcements','accounts',...(rank>=2?['staff']:[]),...(rank>=3?['backup']:[])];
+      document.querySelectorAll('.tab-button').forEach(b=>{const allowed=allowedTabs.includes(b.dataset.tab);b.classList.toggle('hidden',!allowed);b.classList.toggle('active',b.dataset.tab===activeAdminTab);});
+      if(!allowedTabs.includes(activeAdminTab))activeAdminTab=rank===1?'publicLog':'cases';
+      const metricCases=canManageCases()?data.cases:(data.publicCaseLookup||[]);
+      const wins=metricCases.filter(c=>caseStatus(c.status)==='Won').length,losses=metricCases.filter(c=>caseStatus(c.status)==='Lost').length,decided=wins+losses;
+      $('adminStatCases').textContent=metricCases.length;$('adminStatWins').textContent=wins;$('adminStatWinRate').textContent=decided?(Math.round(wins/decided*1000)/10)+'%':'—';$('adminStatLosses').textContent=losses;$('adminStatActive').textContent=metricCases.filter(c=>!['Won','Lost'].includes(caseStatus(c.status))).length;$('adminStatPending').textContent=canManageCases()?data.lawyerApps.filter(a=>a.status==='Pending').length:'—';$('adminStatDates').textContent=canManageCases()?data.dates.filter(d=>d.status==='Pending').length:'—';$('adminStatUsers').textContent=canManageCases()?data.accounts.length:'—';
+      const rankLabel=STAFF_LABELS[currentStaffLevel()]||'Staff';if($('adminSidebarRank'))$('adminSidebarRank').textContent=rankLabel+' session active';$('adminDashboard').querySelector('.section-kicker').textContent=rankLabel+' workspace';$('adminDashboard').querySelector('.dashboard-head .muted').textContent=`Signed in as ${rankLabel}. Available controls are based on your assigned staff rank.`;
       document.querySelectorAll('.tab-button').forEach(b=>b.classList.toggle('active',b.dataset.tab===activeAdminTab));
       const host=$('adminTabContent');
       if(activeAdminTab==='cases'){
@@ -1124,7 +1244,7 @@
         host.querySelectorAll('[data-confirm-date]').forEach(b=>b.addEventListener('click',()=>setDateStatus(b.dataset.confirmDate,'Confirmed')));host.querySelectorAll('[data-reject-date]').forEach(b=>b.addEventListener('click',()=>setDateStatus(b.dataset.rejectDate,'Rejected')));host.querySelectorAll('[data-edit-date]').forEach(b=>b.addEventListener('click',()=>editDate(b.dataset.editDate)));host.querySelectorAll('[data-delete-date]').forEach(b=>b.addEventListener('click',()=>deleteRecord('dates',b.dataset.deleteDate)));
       }else if(activeAdminTab==='team'){
         const lawyers=currentApproved();
-        host.innerHTML=`<h3>Approved lawyers &amp; case assignments</h3><p class="muted" style="font-size:12px">Review attorney availability, profile details, workload, and case outcomes. Assign attorneys from the case editor.</p>${lawyers.length?`<div class="admin-table-wrap"><table><thead><tr><th>Attorney</th><th>Specialty</th><th>Availability</th><th>Open</th><th>Completed</th><th>Wins / Losses</th><th>Action</th></tr></thead><tbody>${lawyers.map(a=>{const st=lawyerStats(a);return `<tr><td><strong>${safe(a.name)}</strong><br><span class="case-meta">${safe(a.ownerEmail)}</span></td><td>${safe(a.role)}</td><td><span class="pill ${a.availability==='Unavailable'?'rejected':a.availability==='Busy'?'pending':'approved'}">${safe(a.availability||'Available')}</span></td><td>${st.open}</td><td>${st.completed}</td><td>${st.wins} / ${st.losses}</td><td><button class="button button-light button-small" data-edit-app="${safe(a.id)}">Edit profile</button></td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">No approved lawyers yet. Approve an application to add a lawyer to the directory.</div>'}<div class="divider"></div><h3>Unassigned cases</h3>${data.cases.filter(c=>!c.assignedLawyerUid&&!c.assignedLawyerEmail&&!['Won','Lost'].includes(caseStatus(c.status))).length?`<div class="admin-table-wrap"><table><thead><tr><th>Case</th><th>Client</th><th>Status</th><th>Action</th></tr></thead><tbody>${data.cases.filter(c=>!c.assignedLawyerUid&&!c.assignedLawyerEmail&&!['Won','Lost'].includes(caseStatus(c.status))).map(c=>`<tr><td>${safe(c.caseNumber)}</td><td>${safe(c.client)}</td><td>${safe(caseStatus(c.status))}</td><td><button class="button button-primary button-small" data-assign-case="${safe(c.id)}">Assign lawyer</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">All active cases currently have an assigned lawyer, or there are no active cases.</div>'}`;
+        host.innerHTML=`<h3>Approved lawyers &amp; case assignments</h3><p class="muted" style="font-size:12px">Review attorney availability, profile details, workload, and case outcomes. Assign attorneys from the case editor.</p>${lawyers.length?`<div class="admin-table-wrap"><table><thead><tr><th>Attorney</th><th>Specialty</th><th>Availability</th><th>Open</th><th>Completed</th><th>Wins / Losses</th><th>Win rate</th><th>Action</th></tr></thead><tbody>${lawyers.map(a=>{const st=lawyerStats(a);return `<tr><td><strong>${safe(a.name)}</strong><br><span class="case-meta">${safe(a.ownerEmail)}</span></td><td>${safe(a.role)}</td><td><span class="pill ${a.availability==='Unavailable'?'rejected':a.availability==='Busy'?'pending':'approved'}">${safe(a.availability||'Available')}</span></td><td>${st.open}</td><td>${st.completed}</td><td>${st.wins} / ${st.losses}</td><td>${st.winRate}%</td><td><button class="button button-light button-small" data-edit-app="${safe(a.id)}">Edit profile</button></td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">No approved lawyers yet. Approve an application to add a lawyer to the directory.</div>'}<div class="divider"></div><h3>Unassigned cases</h3>${data.cases.filter(c=>!c.assignedLawyerUid&&!c.assignedLawyerEmail&&!['Won','Lost'].includes(caseStatus(c.status))).length?`<div class="admin-table-wrap"><table><thead><tr><th>Case</th><th>Client</th><th>Status</th><th>Action</th></tr></thead><tbody>${data.cases.filter(c=>!c.assignedLawyerUid&&!c.assignedLawyerEmail&&!['Won','Lost'].includes(caseStatus(c.status))).map(c=>`<tr><td>${safe(c.caseNumber)}</td><td>${safe(c.client)}</td><td>${safe(caseStatus(c.status))}</td><td><button class="button button-primary button-small" data-assign-case="${safe(c.id)}">Assign lawyer</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">All active cases currently have an assigned lawyer, or there are no active cases.</div>'}`;
         host.querySelectorAll('[data-edit-app]').forEach(b=>b.addEventListener('click',()=>editApplication(b.dataset.editApp)));host.querySelectorAll('[data-assign-case]').forEach(b=>b.addEventListener('click',()=>editCase(b.dataset.assignCase)));
       }else if(activeAdminTab==='publicLog'){
         const logs=(data.publicLogs||[]).slice().sort((a,b)=>b.createdAt-a.createdAt);
@@ -1138,7 +1258,19 @@
         host.querySelectorAll('[data-delete-announcement]').forEach(b=>b.addEventListener('click',async()=>{if(!confirm('Delete this announcement?'))return;data.announcements=data.announcements.filter(a=>a.id!==b.dataset.deleteAnnouncement);if(!await saveData())return;renderAdminDashboard();renderPublicAnnouncements();toast('Announcement deleted.');}));
       }else if(activeAdminTab==='accounts'){
         host.innerHTML=`<h3>Registered accounts</h3>${data.accounts.length?`<div class="admin-table-wrap"><table><thead><tr><th>Name</th><th>In-game / Discord</th><th>Email / account ID</th><th>Joined</th><th>Cases</th><th>Lawyer status</th></tr></thead><tbody>${data.accounts.map(a=>{const app=data.lawyerApps.find(x=>x.ownerEmail===a.email);return `<tr><td>${safe(a.name)}</td><td>${safe(a.gameName||'—')}<br><span class="case-meta">${safe(a.discordName||'—')}</span></td><td>${safe(a.email)}</td><td>${dateLabel(a.createdDate)}</td><td>${data.cases.filter(c=>c.ownerEmail===a.email).length}</td><td>${app?safe(app.status):'—'}</td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">No accounts created.</div>'}`;
+      }else if(activeAdminTab==='staff'){
+        if(!canManageStaff()){host.innerHTML='<div class="notice">You do not have permission to manage staff ranks.</div>';return;}
+        const grantable=STAFF_LEVELS.filter(level=>canGrantStaffLevel(level));
+        const staff=data.staffRoles.filter(r=>r.admin===true&&STAFF_LEVELS.includes(r.staffLevel)).sort((a,b)=>staffRank(b.staffLevel)-staffRank(a.staffLevel));
+        const optionHtml=grantable.map(level=>`<option value="${level}">${STAFF_LABELS[level]}</option>`).join('');
+        host.innerHTML=`<h3>Staff account management</h3><p class="muted" style="font-size:12px">Create a Firebase login with an email and temporary password, then grant a staff rank. Passwords are handled by Firebase Authentication and are never stored in the database. Managers can only grant ranks below their own authority.</p><div class="notice"><strong>Role hierarchy:</strong> Moderator — public updates; Administrator — cases, lawyers and hearings; Senior Administrator — broad operations and staff management; Owner — full control. Administrators can appoint moderators, Senior Administrators can appoint moderators and administrators, and only the Owner can appoint Senior Administrators or Owners.</div><h3 style="margin-top:20px">Create a new staff login</h3><form id="staffCreateForm"><div class="form-grid"><div class="field"><label for="staffNewName">Staff display name</label><input id="staffNewName" maxlength="80" required placeholder="Staff member name"></div><div class="field"><label for="staffNewEmail">Email address</label><input id="staffNewEmail" type="email" maxlength="254" required placeholder="person@example.com"></div><div class="field"><label for="staffNewPassword">Temporary password</label><input id="staffNewPassword" type="password" minlength="8" required autocomplete="new-password" placeholder="At least 8 characters"></div><div class="field"><label for="staffNewLevel">Staff level</label><select id="staffNewLevel" required>${optionHtml}</select></div><div class="field"><label for="staffNewGameName">In-game name (optional)</label><input id="staffNewGameName" maxlength="80" placeholder="FiveM character name"></div><div class="field"><label for="staffNewDiscord">Discord name (optional)</label><input id="staffNewDiscord" maxlength="80" placeholder="Discord username"></div></div><div class="form-actions"><button class="button button-dark" type="submit">Create account &amp; grant access</button></div></form><div class="divider"></div><h3>Grant staff access to an existing account</h3><p class="muted" style="font-size:12px">The person must already have registered on the website. Enter the email used for their account.</p><form id="staffExistingForm"><div class="form-grid"><div class="field"><label for="staffExistingEmail">Existing account email</label><input id="staffExistingEmail" type="email" required placeholder="person@example.com"></div><div class="field"><label for="staffExistingLevel">New staff level</label><select id="staffExistingLevel" required>${optionHtml}</select></div></div><div class="form-actions"><button class="button button-light" type="submit">Grant staff access</button></div></form><div class="divider"></div><h3>Current staff</h3>${staff.length?`<div class="admin-table-wrap"><table><thead><tr><th>Staff member</th><th>Email / UID</th><th>Current level</th><th>Change level</th><th>Actions</th></tr></thead><tbody>${staff.map(r=>{const profile=data.accounts.find(a=>a.id===r.id)||{};const mayManage=canManageStaffTarget(r.id);const targetOptions=STAFF_LEVELS.filter(level=>canGrantStaffLevel(level));return `<tr><td><strong>${safe(r.staffName||profile.name||'Staff member')}</strong></td><td>${safe(r.staffEmail||profile.email||'—')}<br><span class="case-meta">${safe(r.id)}</span></td><td>${safe(STAFF_LABELS[r.staffLevel]||r.staffLevel)}</td><td><select class="status-select" data-staff-level="${safe(r.id)}" ${mayManage?'':'disabled'}>${targetOptions.map(level=>`<option value="${level}" ${r.staffLevel===level?'selected':''}>${STAFF_LABELS[level]}</option>`).join('')}</select></td><td><div class="table-actions">${mayManage?`<button class="button button-primary button-small" data-save-staff="${safe(r.id)}">Save</button><button class="button button-light button-small" data-reset-staff="${safe(r.staffEmail||profile.email||'')}">Password reset</button><button class="button button-danger button-small" data-revoke-staff="${safe(r.id)}">Revoke</button>`:'<span class="case-meta">Protected</span>'}</div></td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">No staff accounts have been added yet.</div>'}<p class="smallprint">Never share temporary passwords in public Discord channels. Staff can use the password-reset email action to choose their own password.</p>`;
+        $('staffCreateForm').addEventListener('submit',createStaffAccount);
+        $('staffExistingForm').addEventListener('submit',grantExistingStaff);
+        host.querySelectorAll('[data-save-staff]').forEach(b=>b.addEventListener('click',()=>changeStaffLevel(b.dataset.saveStaff,host.querySelector(`[data-staff-level="${CSS.escape(b.dataset.saveStaff)}"]`)?.value)));
+        host.querySelectorAll('[data-revoke-staff]').forEach(b=>b.addEventListener('click',()=>revokeStaffAccess(b.dataset.revokeStaff)));
+        host.querySelectorAll('[data-reset-staff]').forEach(b=>b.addEventListener('click',()=>sendStaffPasswordReset(b.dataset.resetStaff)));
       }else if(activeAdminTab==='backup'){
+        if(!canManageBackup()){host.innerHTML='<div class="notice">Backup and restore is limited to Senior Administrators and the Owner.</div>';return;}
         host.innerHTML=`<h3>Data backup and restore</h3><p class="muted" style="font-size:13px">Download a JSON backup of shared portal data regularly. Restoring a backup writes its records to the Firebase database.</p><div class="form-actions" style="margin:18px 0"><button class="button button-dark" id="exportData">Download Backup (.json)</button><label class="button button-light" for="importData" style="cursor:pointer">Restore Backup</label><input id="importData" type="file" accept="application/json,.json" class="hidden"></div><div class="notice">Important: this backup may contain roleplay account details, case information, messages, and court-date requests. Store it privately. To remove shared records, use the individual admin delete controls so related public indexes and messages are cleaned up.</div>`;
         $('exportData').addEventListener('click',exportBackup);$('importData').addEventListener('change',importBackup);
       }
@@ -1227,11 +1359,11 @@
     });
     $('showLogin').addEventListener('click',()=>showLoginMode(true));$('showSignup').addEventListener('click',()=>showLoginMode(false));
     $('navLogin').addEventListener('click',()=>{showPublic();showLoginMode(true);document.querySelector('#portal').scrollIntoView({behavior:'smooth'});});
-    $('navDashboard').addEventListener('click',()=>sessionRole==='admin'?showAdminDashboard():showUserDashboard());
+    $('navDashboard').addEventListener('click',()=>isAdmin()?showAdminDashboard():showUserDashboard());
     function scrollToPublic(id){showPublic();requestAnimationFrame(()=>document.getElementById(id)?.scrollIntoView({behavior:'smooth',block:'start'}));}
     function routeToUserTab(tab){
       if(!currentUser){scrollToPublic('portal');showLoginMode(true);toast('Sign in to access your personal workspace.');return;}
-      if(sessionRole==='admin'&&tab==='admin'){showAdminDashboard();return;}
+      if(isAdmin()&&tab==='admin'){showAdminDashboard();return;}
       showUserDashboard();setUserTab(tab);
     }
     applyTheme(document.documentElement.dataset.theme||'light');
@@ -1246,7 +1378,7 @@
     $('navMessages').addEventListener('click',()=>routeToUserTab('messages'));
     $('navNotifications').addEventListener('click',()=>routeToUserTab('notifications'));
     $('navVerification').addEventListener('click',()=>scrollToPublic('case-verification'));
-    $('navAdmin').addEventListener('click',()=>sessionRole==='admin'&&currentUser?showAdminDashboard():showModal('adminLoginModal'));
+    $('navAdmin').addEventListener('click',()=>isAdmin()&&currentUser?showAdminDashboard():showModal('adminLoginModal'));
     $('openLawyerDirectory').addEventListener('click',()=>scrollToPublic('lawyers'));
     $('verifyCaseForm').addEventListener('submit',e=>{e.preventDefault();const reference=$('verifyCaseNumber').value.trim().toUpperCase();const item=data.publicCaseLookup.find(c=>(c.caseNumber||'').toUpperCase()===reference);renderCaseVerification(item);});
     $('navLogout').addEventListener('click',async()=>{await clearSession();toast('You have signed out.');});$('logoutDash').addEventListener('click',async()=>{await clearSession();toast('You have signed out.');});$('backToSite').addEventListener('click',showPublic);$('adminBack').addEventListener('click',showPublic);$('adminExit').addEventListener('click',async()=>{await clearSession();toast('Administrator session ended.');});
@@ -1293,7 +1425,7 @@
       try{
         const credential=await signInWithEmailAndPassword(auth,email,password);
         const roleSnap=await get(ref(db,`roles/${credential.user.uid}`));
-        if(roleSnap.val()?.admin!==true){
+        if(roleSnap.val()?.admin!==true||!STAFF_LEVELS.includes(roleSnap.val()?.staffLevel||'administrator')){
           await signOut(auth);
           authBusy=false;
           toast('This account is not an administrator. Ask the project owner to grant admin access in Firebase.');
