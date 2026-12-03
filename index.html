@@ -727,7 +727,7 @@
     let adminMode = false;
     let activeAdminTab = 'cases';
     let activeUserTab = 'overview';
-    let sessionRole = 'user';
+    let sessionRole = 'client';
     let activeCaseViewId = null;
     let currentRoleData = {};
     let authBusy = false;
@@ -745,7 +745,10 @@
     function isAdmin(){return !!(currentUser&&currentRoleData.admin===true&&sessionRole==='admin');}
     function errorText(err){
       const code=err?.code||'';
-      if(err?.portalPath)return `Firebase denied permission to write ${err.portalPath}. The case may already have been saved; check that path in Realtime Database → Data and use the matching security rule.`;
+      if(err?.portalPath){
+        if(err.portalPath.startsWith('/cases/'))return `Firebase blocked ${err.portalPath}. Case creation requires a signed-in Firebase UID matching the case ownerUid and a Pending status. Publish the latest cases security rule, then sign out and back in. Only an administrator can edit an existing case or assign its lawyer.`;
+        return `Firebase denied permission to write ${err.portalPath}. Check the matching Realtime Database rule and confirm that the latest rules were published.`;
+      }
       if(code.toLowerCase().includes('permission-denied'))return 'Firebase denied this action. Check that the latest database security rules have been published.';
       if(code.includes('email-already-in-use'))return 'That email already has an account. Please sign in instead.';
       if(code.includes('invalid-credential')||code.includes('wrong-password')||code.includes('user-not-found'))return 'The email or password is incorrect.';
@@ -799,7 +802,12 @@
     }
     async function writeAt(path,value){
       try{await set(ref(db,path),value);}
-      catch(err){err.portalPath='/'+path;console.error('Firebase write failed at /'+path,err);throw err;}
+      catch(err){
+        err.portalPath='/'+path;
+        err.portalAuthUid=auth.currentUser?.uid||'';
+        console.error('Firebase write failed at /'+path,{code:err.code,authUid:err.portalAuthUid,error:err});
+        throw err;
+      }
     }
     async function writeChangedRecord(collection,item){
       const path=dbPath(collection,item);if(!path) return;
@@ -923,9 +931,18 @@
       }
       profile={...profile,id:uid,email:firebaseUser.email||profile.email||''};
       currentUser=profile;
-      const roleSnap=await get(ref(db,`roles/${uid}`));
+      const [roleSnap,ownApplicationSnap,ownLawyerProfileSnap]=await Promise.all([
+        get(ref(db,`roles/${uid}`)),
+        get(ref(db,`lawyerApplications/${uid}`)),
+        get(ref(db,`lawyerProfiles/${uid}`))
+      ]);
       currentRoleData=roleSnap.val()||{};
-      sessionRole=currentRoleData.admin===true?'admin':'user';
+      const ownApplication=ownApplicationSnap.val()?{...ownApplicationSnap.val(),id:ownApplicationSnap.val().id||uid,ownerUid:uid}:null;
+      if(ownApplication){data.lawyerApps=[...data.lawyerApps.filter(a=>(a.ownerUid||a.id)!==uid),ownApplication];markSynced('lawyerApps');}
+      const ownLawyerProfile=ownLawyerProfileSnap.val()?{...ownLawyerProfileSnap.val(),ownerUid:uid}:null;
+      if(ownLawyerProfile){data.publicLawyerProfiles=[...data.publicLawyerProfiles.filter(a=>a.ownerUid!==uid),ownLawyerProfile];}
+      const approvedLawyerAccount=currentRoleData.lawyerApproved===true||ownApplication?.status==='Approved'||!!ownLawyerProfile;
+      sessionRole=currentRoleData.admin===true?'admin':approvedLawyerAccount?'lawyer':'client';
       adminMode=sessionRole==='admin';
       subscribe(ref(db,`roles/${uid}`),value=>{
         const next=value||{};
@@ -943,13 +960,13 @@
       }else{
         const uidQueryCases=query(ref(db,'cases'),orderByChild('ownerUid'),equalTo(uid));
         subscribe(uidQueryCases,value=>{ownCasesCache=records(value);mergeCaseCaches();});
-        if(currentRoleData.lawyerApproved===true){
+        if(approvedLawyerAccount){
           const assignedQuery=query(ref(db,'cases'),orderByChild('assignedLawyerUid'),equalTo(uid));
           subscribe(assignedQuery,value=>{assignedCasesCache=records(value);mergeCaseCaches();});
         }
         const uidQueryDates=query(ref(db,'courtDates'),orderByChild('ownerUid'),equalTo(uid));
         subscribe(uidQueryDates,value=>{ownDatesCache=records(value);mergeDateCaches();});
-        if(currentRoleData.lawyerApproved===true){
+        if(approvedLawyerAccount){
           const assignedDateQuery=query(ref(db,'courtDates'),orderByChild('assignedLawyerUid'),equalTo(uid));
           subscribe(assignedDateQuery,value=>{assignedDatesCache=records(value);mergeDateCaches();});
         }
@@ -962,7 +979,7 @@
     }
     function resetAuthenticatedData(){
       stopSubscriptions(privateSubscriptions);stopCaseMessageSubscriptions();
-      currentUser=null;currentRoleData={};sessionRole='user';adminMode=false;
+      currentUser=null;currentRoleData={};sessionRole='client';adminMode=false;
       data.accounts=[];data.cases=[];data.dates=[];data.lawyerApps=[];data.notifications=[];data.messages=[];
       syncedData.accounts=[];syncedData.cases=[];syncedData.dates=[];syncedData.lawyerApps=[];syncedData.notifications=[];syncedData.messages=[];
       showPublic();
@@ -973,7 +990,7 @@
     function showLoginMode(showLogin){$('signupForm').classList.toggle('hidden',showLogin);$('loginForm').classList.toggle('hidden',!showLogin);$('accountTitle').textContent=showLogin?'Sign in to your account':'Create your account';$('accountDesc').textContent=showLogin?'Access your case files and court-date requests.':'Register to submit cases, request court dates, and track your submissions.';}
     function setUserTab(tab='overview'){
       activeUserTab=tab;
-      document.querySelectorAll('[data-user-panel]').forEach(panel=>{const isLawyerDesk=panel.dataset.userPanel==='lawyerWork';const approved=isLawyerDesk&&!!approvedLawyer(currentUser?.id);panel.classList.toggle('hidden',isLawyerDesk&&!approved||(tab!=='overview'&&panel.dataset.userPanel!==tab));});
+      document.querySelectorAll('[data-user-panel]').forEach(panel=>{const isLawyerDesk=panel.dataset.userPanel==='lawyerWork';const approved=isLawyerDesk&&isApprovedLawyer();panel.classList.toggle('hidden',isLawyerDesk&&!approved||(tab!=='overview'&&panel.dataset.userPanel!==tab));});
       document.querySelectorAll('[data-user-tab]').forEach(button=>button.classList.toggle('active',button.dataset.userTab===tab));
     }
     function bytesToHex(bytes){return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');}
@@ -989,6 +1006,13 @@
     function myCases(){return currentUser?data.cases.filter(c=>c.ownerUid===currentUser.id||c.ownerEmail===currentUser.email):[];}
     function myDates(){return currentUser?data.dates.filter(d=>d.ownerUid===currentUser.id||d.ownerEmail===currentUser.email):[];}
     function myApplication(){return currentUser?data.lawyerApps.find(a=>a.ownerUid===currentUser.id||a.ownerEmail===currentUser.email)||null:null;}
+    function isApprovedLawyer(uid=currentUser?.id){
+      if(!uid)return false;
+      const application=(data.lawyerApps||[]).find(a=>(a.ownerUid||a.id)===uid&&a.status==='Approved');
+      const publicProfile=(data.publicLawyerProfiles||[]).find(a=>a.ownerUid===uid);
+      return (uid===currentUser?.id&&currentRoleData.lawyerApproved===true)||!!application||!!publicProfile;
+    }
+    function currentAccountRole(){return isAdmin()?'Administrator':isApprovedLawyer()?'Lawyer':'Client';}
     function currentApproved(){
       const map=new Map();
       (data.publicLawyerProfiles||[]).forEach(a=>map.set(a.ownerUid,a));
@@ -1055,9 +1079,10 @@
       renderPublicMetrics();
     }
     function renderUserDashboard(){
-      const cases=myCases(),dates=myDates(),app=myApplication(),lawyer=app&&app.status==='Approved'?app:null;
-      $('welcomeTitle').textContent='Welcome, '+currentUser.name;
-      $('statCases').textContent=cases.length;$('statDates').textContent=dates.length;$('statOpen').textContent=cases.filter(c=>!['Won','Lost'].includes(caseStatus(c.status))).length;$('statLawyer').textContent=app?(app.status==='Approved'?'Approved':app.status==='Rejected'?'Not approved':'Pending'):'—';
+      const cases=myCases(),dates=myDates(),app=myApplication();
+      const lawyer=isApprovedLawyer()?(app?.status==='Approved'?app:(approvedLawyer(currentUser.id)||{ownerUid:currentUser.id,name:currentUser.name,role:'Approved lawyer',availability:'Available'})):null;
+      $('welcomeTitle').textContent='Welcome, '+currentUser.name+' · '+currentAccountRole();
+      $('statCases').textContent=cases.length;$('statDates').textContent=dates.length;$('statOpen').textContent=cases.filter(c=>!['Won','Lost'].includes(caseStatus(c.status))).length;$('statLawyer').textContent=lawyer?'Approved':app?(app.status==='Rejected'?'Not approved':'Pending'):'—';
       $('myCases').innerHTML=cases.length?cases.slice().sort((a,b)=>b.createdAt-a.createdAt).map(c=>`<div class="case-item"><div><h4>${safe(c.title||c.type)} <span class="pill ${statusClass(c.status)}">${safe(caseStatus(c.status))}</span></h4><div class="case-meta">${safe(c.caseNumber)} · ${safe(c.type)} · ${lawyerName(c.assignedLawyerUid)} · Submitted ${dateLabel(c.createdDate)}</div></div><button class="button button-light button-small" data-user-view-case="${safe(c.id)}" type="button">View File</button></div>`).join(''):'<div class="empty">You have not submitted a case yet. Select “New Case” to get started.</div>';
       $('myDates').innerHTML=dates.length?dates.slice().sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)).map(d=>`<div class="case-item"><div><h4>${safe(d.kind)} <span class="pill ${d.status==='Confirmed'?'confirmed':d.status==='Rejected'?'rejected':'pending'}">${safe(d.status)}</span></h4><div class="case-meta">${safe(d.caseNumber)} · ${dateLabel(d.date)} at ${timeLabel(d.time)}</div><div class="case-meta">Judge: ${safe(d.assignedJudge||'Pending')} · Attorney: ${safe(d.assignedLawyerName||((d.assignedLawyerUid&&approvedLawyer(d.assignedLawyerUid))?lawyerName(d.assignedLawyerUid):'Pending'))}</div></div><div class="case-meta">${safe(d.location)}</div></div>`).join(''):'<div class="empty">No court-date requests yet.</div>';
       const upcoming=dates.filter(d=>d.status==='Confirmed'&&d.date>=todayISO()).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
@@ -1161,14 +1186,14 @@
       $('viewCaseContent').innerHTML=`<div class="form-grid"><div><div class="case-meta">CASE TYPE</div><strong>${safe(c.type)}</strong></div><div><div class="case-meta">STATUS</div><span class="pill ${statusClass(c.status)}">${safe(caseStatus(c.status))}</span></div><div><div class="case-meta">CLIENT</div><strong>${safe(c.client)}</strong></div><div><div class="case-meta">OTHER PARTY</div><strong>${safe(c.otherParty||'Not listed')}</strong></div><div><div class="case-meta">ASSIGNED LAWYER</div><strong>${safe(c.assignedLawyerUid?lawyerName(c.assignedLawyerUid):'Not assigned')}</strong></div><div><div class="case-meta">ASSIGNED JUDGE</div><strong>${safe(c.assignedJudge||'Not assigned')}</strong></div><div><div class="case-meta">IN-GAME NAME</div><strong>${safe(c.gameName||'Not provided')}</strong></div><div><div class="case-meta">DISCORD NAME</div><strong>${safe(c.discordName||'Not provided')}</strong></div><div><div class="case-meta">SUBMITTED</div><strong>${dateLabel(c.createdDate)}</strong></div><div><div class="case-meta">PREFERRED COURT DATE</div><strong>${dateLabel(c.preferredDate)}</strong></div></div><div class="divider"></div><div class="case-meta">CASE SUMMARY</div><p style="white-space:pre-wrap;font-size:13px">${safe(c.summary)}</p>${['Won','Lost'].includes(caseStatus(c.status))?`<div class="form-actions" style="margin:14px 0"><button class="button button-primary" id="printOutcomeCertificate" type="button">Print Court Outcome Certificate</button></div>`:''}${isAdmin?`<div class="notice"><strong>Owner:</strong> ${safe(c.ownerName)} (${safe(c.ownerEmail)})<br><strong>Admin notes:</strong> ${safe(c.adminNote||'None')}</div>`:''}${messageBlock}`;
       showModal('viewCaseModal');
       const printButton=$('printOutcomeCertificate');if(printButton)printButton.addEventListener('click',()=>printOutcomeCertificate(id));
-      const form=$('caseMessageForm');if(form)form.addEventListener('submit',async e=>{e.preventDefault();const message=$('caseMessageText').value.trim();if(!message||!canAccessCaseMessages(c))return;const role=currentUser.id===c.assignedLawyerUid?'lawyer':'client';data.messages.push({id:newId('MSG'),caseId:id,senderUid:currentUser.id,fromUid:currentUser.id,fromEmail:currentUser.email,fromName:role==='lawyer'?(approvedLawyer(currentUser.id)?.name||currentUser.name):currentUser.name,fromRole:role,message,createdAt:Date.now()});const recipient=role==='lawyer'?c.ownerUid:c.assignedLawyerUid;if(recipient)pushNotification(recipient,'New private case message',`A new message was added to ${c.caseNumber}. Sign in to view the case conversation.`,'case-message',c.id);if(!await saveData())return;openCaseView(id,isAdmin);toast('Private case message sent.');});
+      const form=$('caseMessageForm');if(form)form.addEventListener('submit',async e=>{e.preventDefault();const message=$('caseMessageText').value.trim();if(!message||!canAccessCaseMessages(c))return;const role=isApprovedLawyer()&&currentUser.id===c.assignedLawyerUid?'lawyer':'client';data.messages.push({id:newId('MSG'),caseId:id,senderUid:currentUser.id,fromUid:currentUser.id,fromEmail:currentUser.email,fromName:role==='lawyer'?(approvedLawyer(currentUser.id)?.name||currentUser.name):currentUser.name,fromRole:role,message,createdAt:Date.now()});const recipient=role==='lawyer'?c.ownerUid:c.assignedLawyerUid;if(recipient)pushNotification(recipient,'New private case message',`A new message was added to ${c.caseNumber}. Sign in to view the case conversation.`,'case-message',c.id);if(!await saveData())return;openCaseView(id,isAdmin);toast('Private case message sent.');});
     }
     function openNewDate(){const cases=myCases();if(!cases.length){toast('Submit a case before requesting a court date.');return;}$('dateCase').innerHTML=cases.map(c=>`<option value="${safe(c.id)}">${safe(c.caseNumber)} — ${safe(c.type)}</option>`).join('');$('dateWanted').min=todayISO();showModal('dateModal');}
     function exportBackup(){const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='whitaker-associates-backup-'+todayISO()+'.json';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);toast('Backup downloaded. Keep it private.');}
     async function importBackup(event){const file=event.target.files?.[0];if(!file)return;const reader=new FileReader();reader.onload=async()=>{try{const parsed=JSON.parse(reader.result);if(!parsed||!Array.isArray(parsed.accounts)||!Array.isArray(parsed.cases)||!Array.isArray(parsed.dates)||!Array.isArray(parsed.lawyerApps))throw new Error('This file does not look like a portal backup.');if(!confirm('This writes backup records into the shared Firebase database. Continue only if this is the correct project and you have a current backup.'))return;data={...blankData(),...parsed};if(!await saveData())return;renderAdminDashboard();toast('Backup restored to the shared database.');}catch(err){alert('Could not restore backup: '+err.message);}finally{event.target.value='';}};reader.readAsText(file);}
     function clearAllData(){toast('Shared records are managed with the individual administrator delete controls.');}
 
-    $('lawyerAvailability').addEventListener('change',async()=>{const app=myApplication();if(!app||app.status!=='Approved')return;try{await set(ref(db,`lawyerAvailability/${currentUser.id}`),$('lawyerAvailability').value);app.availability=$('lawyerAvailability').value;renderPublicLawyers();toast('Your public availability was updated.');}catch(err){toast(errorText(err));}});
+    $('lawyerAvailability').addEventListener('change',async()=>{const app=myApplication();if(!isApprovedLawyer())return;try{await set(ref(db,`lawyerAvailability/${currentUser.id}`),$('lawyerAvailability').value);app.availability=$('lawyerAvailability').value;renderPublicLawyers();toast('Your public availability was updated.');}catch(err){toast(errorText(err));}});
     $('signupForm').addEventListener('submit',async e=>{
       e.preventDefault();
       const name=$('signupName').value.trim(),email=$('signupEmail').value.trim().toLowerCase(),gameName=$('signupGameName').value.trim(),discordName=$('signupDiscord').value.trim(),password=$('signupPassword').value;
@@ -1228,7 +1253,36 @@
     function openCaseModal(){if(currentUser){$('caseGameName').value=currentUser.gameName||'';$('caseDiscordName').value=currentUser.discordName||'';}showModal('caseModal');}
     function openLawyerModal(){if(currentUser){$('lawyerPublicName').value=currentUser.gameName||currentUser.name||'';}showModal('lawyerModal');}
     $('openNewCase').addEventListener('click',openCaseModal);$('openNewCase2').addEventListener('click',openCaseModal);$('openNewDate').addEventListener('click',openNewDate);$('openLawyerApply')?.addEventListener('click',openLawyerModal);$('applyInfo').addEventListener('click',e=>{e.preventDefault();if(!currentUser){showLoginMode(false);toast('Create an account or sign in to apply.');}else openLawyerModal();});
-    $('caseForm').addEventListener('submit',async e=>{e.preventDefault();if(!currentUser){toast('Please sign in first.');return;}const pass=$('casePass').value,confirmPass=$('casePassConfirm').value,gameName=$('caseGameName').value.trim(),discordName=$('caseDiscordName').value.trim();if(!gameName||!discordName){toast('Enter your in-game name and Discord name for this case.');return;}if(pass.length<8){toast('Case password must be at least 8 characters.');return;}if(pass!==confirmPass){toast('The case passwords do not match.');return;}try{const secret=await hashPassword(pass);const number='WA-'+new Date().getFullYear()+'-'+Math.floor(10000+Math.random()*90000);const client=$('caseClient').value.trim(),type=$('caseType').value;const item={id:newId('CASE'),caseNumber:number,title:type+' — '+client,type,client,otherParty:$('caseOther').value.trim(),gameName,discordName,summary:$('caseSummary').value.trim(),preferredDate:$('casePreferredDate').value,casePasswordHash:secret.hash,casePasswordSalt:secret.salt,ownerUid:currentUser.id,clientKey:currentUser.clientKey||'',ownerEmail:currentUser.email,ownerName:currentUser.name,status:'Pending',assignedLawyerUid:'',assignedLawyerEmail:'',assignedJudge:'',createdAt:Date.now(),updatedAt:Date.now(),createdDate:todayISO(),adminNote:''};data.cases.push(item);if(!await saveData())return;$('caseForm').reset();closeModal('caseModal');renderUserDashboard();toast('Case submitted to the shared database. Your case number is '+number+'.');}catch(err){toast(errorText(err));}});
+    $('caseForm').addEventListener('submit',async e=>{
+      e.preventDefault();
+      const authUid=auth.currentUser?.uid||'';
+      if(!currentUser||!authUid){toast('Your sign-in session is missing. Sign out and sign back in before submitting a case.');return;}
+      if(currentUser.id!==authUid){toast('Your portal profile does not match the active Firebase account. Sign out and sign back in, then try again.');return;}
+      const pass=$('casePass').value,confirmPass=$('casePassConfirm').value,gameName=$('caseGameName').value.trim(),discordName=$('caseDiscordName').value.trim();
+      if(!gameName||!discordName){toast('Enter your in-game name and Discord name for this case.');return;}
+      if(pass.length<8){toast('Case password must be at least 8 characters.');return;}
+      if(pass!==confirmPass){toast('The case passwords do not match.');return;}
+      try{
+        const secret=await hashPassword(pass);
+        let number='';
+        for(let attempt=0;attempt<12;attempt++){
+          const candidate='WA-'+new Date().getFullYear()+'-'+Math.floor(10000+Math.random()*90000);
+          const existing=await get(ref(db,`publicCaseLookup/${candidate}`));
+          if(!existing.exists()){number=candidate;break;}
+        }
+        if(!number)throw new Error('Could not generate a unique case number. Please try again.');
+        const client=$('caseClient').value.trim(),type=$('caseType').value;
+        const item={id:newId('CASE'),caseNumber:number,title:type+' — '+client,type,client,otherParty:$('caseOther').value.trim(),gameName,discordName,summary:$('caseSummary').value.trim(),preferredDate:$('casePreferredDate').value,casePasswordHash:secret.hash,casePasswordSalt:secret.salt,ownerUid:authUid,clientKey:currentUser.clientKey||'',ownerEmail:currentUser.email,ownerName:currentUser.name,status:'Pending',assignedLawyerUid:'',assignedLawyerEmail:'',assignedJudge:'',createdAt:Date.now(),updatedAt:Date.now(),createdDate:todayISO(),adminNote:''};
+        await writeAt(`cases/${item.id}`,item);
+        data.cases=[...data.cases.filter(c=>c.id!==item.id),item];
+        markSynced('cases');
+        let lookupSaved=true;
+        try{await writeAt(`publicCaseLookup/${item.caseNumber}`,publicCaseRecord(item));data.publicCaseLookup=[...data.publicCaseLookup.filter(c=>c.caseNumber!==item.caseNumber),publicCaseRecord(item)];}
+        catch(lookupError){lookupSaved=false;console.warn('Case saved, but public verification lookup failed:',lookupError);}
+        $('caseForm').reset();closeModal('caseModal');renderUserDashboard();
+        toast(lookupSaved?'Case submitted successfully. Your case number is '+number+'.':'Case saved successfully as '+number+'. Public verification will be available after an administrator updates the lookup.');
+      }catch(err){toast(errorText(err));}
+    });
     $('vaultForm').addEventListener('submit',async e=>{e.preventDefault();const caseId=$('vaultCaseId').value.trim().toUpperCase(),password=$('vaultPassword').value;const item=data.cases.find(c=>c.caseNumber.toUpperCase()===caseId);if(!currentUser){toast('Sign in to open your saved case files.');return;}if(!item){toast('That case is not in your account or you are not assigned to it.');return;}try{if(!await passwordMatches(password,{salt:item.casePasswordSalt,hash:item.casePasswordHash})){toast('Incorrect case password.');return;}$('vaultResult').classList.remove('hidden');$('vaultResult').innerHTML=`<div class="notice"><strong>Case unlocked: ${safe(item.caseNumber)}</strong><br>${safe(item.type)} · ${safe(item.client)}<br>Status: ${safe(item.status)}<br><button class="link-button" id="vaultOpenDetails" type="button">View full case details</button></div>`;$('vaultOpenDetails').addEventListener('click',()=>openCaseView(item.id,false));$('vaultPassword').value='';}catch(err){toast(err.message||'Could not unlock case.');}});
     $('dateForm').addEventListener('submit',async e=>{e.preventDefault();if(!currentUser)return;const c=data.cases.find(x=>x.id===$('dateCase').value);if(!c){toast('Choose a valid case.');return;}const item={id:newId('DATE'),caseId:c.id,caseNumber:c.caseNumber,ownerUid:currentUser.id,ownerEmail:currentUser.email,ownerName:currentUser.name,kind:$('dateKind').value,date:$('dateWanted').value,time:$('dateTime').value,location:$('dateLocation').value.trim(),notes:$('dateNotes').value.trim(),status:'Pending',assignedJudge:'',assignedLawyerUid:'',assignedLawyerEmail:'',assignedLawyerName:'',publicListed:false,createdAt:Date.now(),adminNote:''};data.dates.push(item);if(!await saveData())return;$('dateForm').reset();closeModal('dateModal');renderUserDashboard();toast('Court-date request submitted to the shared calendar.');});
     $('lawyerForm').addEventListener('submit',async e=>{e.preventDefault();if(!currentUser)return;const existing=myApplication();if(existing&&existing.status!=='Rejected'){toast('You already have an application under review or approved.');return;}const publicName=$('lawyerPublicName').value.trim(),description=$('lawyerExperience').value.trim();if(!publicName||!description){toast('Add your public lawyer name and a description.');return;}const item={id:currentUser.id,ownerUid:currentUser.id,ownerEmail:currentUser.email,accountName:currentUser.name,name:publicName,gameName:currentUser.gameName||'',discordName:currentUser.discordName||'',role:$('lawyerType').value,experience:description,description,avatarUrl:safeImageUrl($('lawyerAvatar').value.trim()),availability:'Available',status:'Pending',createdAt:Date.now(),createdDate:todayISO(),adminNote:''};data.lawyerApps=data.lawyerApps.filter(a=>a.ownerUid!==currentUser.id);data.lawyerApps.push(item);if(!await saveData())return;$('lawyerForm').reset();closeModal('lawyerModal');renderUserDashboard();toast('Lawyer application sent to the shared database for review.');});
